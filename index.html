@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Последний наследник — замок де С.</title>
+  <style>
+    :root { color-scheme: dark; font-family: Georgia, 'Times New Roman', serif; }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #080909; }
+    canvas { display: block; }
+    #vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 30%, #0009 100%); }
+    #vignette { z-index:3; background:transparent; }
+    #fade { position:fixed; z-index:4; inset:0; pointer-events:none; background:#000; opacity:0; transition:opacity .8s ease; }
+    #fade.active { opacity:1; }
+    #hud { position: fixed; z-index:4; inset: 0; pointer-events: none; color: #c4cfca; text-shadow: 0 2px 7px #000; }
+    #title { position: absolute; top: 24px; left: 30px; letter-spacing: .16em; font-size: 13px; text-transform: uppercase; opacity: .8; }
+    #objective { position: absolute; top: 52px; left: 30px; font-size: 16px; }
+    #crosshair { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; border: 1px solid #e8d9b8; border-radius: 50%; transform: translate(-50%,-50%); opacity: .75; }
+    #bottom { position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); text-align: center; font: 13px/1.6 Arial,sans-serif; color: #d7d0c3; }
+    #torch { position: absolute; bottom: 27px; right: 30px; font: 12px Arial,sans-serif; letter-spacing: .08em; }
+    #prompt { position:absolute; left:50%; top:calc(50% + 28px); transform:translateX(-50%); color:#e7d8b8; font:13px Arial,sans-serif; text-shadow:0 2px 6px #000; }
+    #notePanel { position:fixed; z-index:3; left:50%; top:50%; transform:translate(-50%,-50%); width:min(520px,calc(100% - 36px)); padding:30px 34px; border:1px solid #8e7950; background:#141310f2; color:#e5dcc9; box-shadow:0 18px 80px #000; }
+    #notePanel[hidden] { display:none; }
+    #notePanel h2 { margin:0 0 18px; color:#d5bd8c; font-weight:normal; letter-spacing:.08em; }
+    #notePanel p { font:16px/1.7 Georgia,serif; white-space:pre-line; }
+    #noteHint { color:#aaa394; font:12px Arial,sans-serif; margin-top:20px; }
+    #overlay { position: fixed; z-index:8; inset: 0; display: grid; place-items: center; background: #050909d9; color: #d3dcda; text-align: center; }
+    #panel { width: min(520px, calc(100% - 36px)); padding: 38px 42px; border: 1px solid #82725366; background: linear-gradient(145deg,#171817f2,#090a0af2); box-shadow: 0 20px 90px #000; }
+    h1 { margin: 0 0 10px; font-weight: normal; font-size: clamp(26px,5vw,42px); letter-spacing: .08em; }
+    #subtitle { color: #bcae8c; font-style: italic; margin: 0 0 26px; }
+    #start { cursor: pointer; border: 1px solid #ad9361; color: #e8dfce; background: #423824; padding: 12px 25px; font: 15px Georgia,serif; letter-spacing: .08em; }
+    #start:hover { background: #594a2e; }
+    #help { margin: 22px 0 0; color: #aaa394; font: 13px/1.8 Arial,sans-serif; }
+    #error { display:none; color:#e4a397; font:13px Arial,sans-serif; margin-top:14px; }
+    #lookArea { display:none; position:fixed; z-index:2; top:0; right:0; width:65%; height:68%; touch-action:none; }
+    #touchUI { display:none; position:fixed; z-index:6; inset:0; pointer-events:none; font:12px Arial,sans-serif; }
+    body.mobile #touchUI { display:block; }
+    #stick { position:absolute; left:24px; bottom:34px; width:132px; height:132px; border:1px solid #d5d4c566; border-radius:50%; background:#15191866; pointer-events:auto; touch-action:none; }
+    #knob { position:absolute; left:41px; top:41px; width:48px; height:48px; border:1px solid #e8e5d5aa; border-radius:50%; background:#bfc3bb55; }
+    #touchButtons { position:absolute; right:22px; bottom:38px; display:flex; flex-direction:column; gap:12px; pointer-events:auto; }
+    #touchButtons button { min-width:90px; min-height:54px; border:1px solid #d9d4c799; border-radius:50%; color:#f0eadc; background:#171a18aa; font-weight:bold; touch-action:none; }
+    #numberButtons { display:flex; gap:7px; justify-content:center; }
+    #numberButtons button { min-width:46px; min-height:46px; }
+    body.mobile #lookArea { display:block; }
+    @media (max-width:700px) { #title{top:12px;left:14px;font-size:10px} #objective{top:34px;left:14px;right:14px;font-size:13px} #bottom{display:none} #torch{right:14px;top:14px;bottom:auto;font-size:10px} #panel{padding:28px 20px} }
+  </style>
+  <script type="importmap">
+    { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+    } }
+  </script>
+</head>
+<body>
+  <div id="hud">
+    <div id="title">Замок де С. · северное крыло</div>
+    <div id="objective">Найдите записку Пьера и семейную хронику.</div>
+    <div id="crosshair"></div>
+    <div id="prompt"></div>
+    <div id="bottom">W A S D — идти · мышь — смотреть · F — факел</div>
+    <div id="torch">ФАКЕЛ <span id="torchState">ЗАЖЖЁН</span></div>
+  </div>
+  <section id="notePanel" hidden aria-live="polite">
+    <h2 id="noteTitle">Запись Пьера</h2>
+    <p id="noteText">«Антуан, если ты нашёл эту комнату, значит, старый замок снова зовёт тебя вниз. Не верь легенде о несчастном случае. В ночь перед смертью твоего отца я слышал шаги под башней… и видел свет за замурованной дверью».</p>
+    <div id="noteHint">Нажмите E, чтобы закрыть.</div>
+  </section>
+  <div id="vignette"></div>
+  <div id="fade"></div>
+  <div id="overlay">
+    <div id="panel">
+      <h1>ПОСЛЕДНИЙ НАСЛЕДНИК</h1>
+      <p id="subtitle">Антуану де С. осталось шесть дней до тридцать второго дня рождения.</p>
+      <button id="start">Войти в замок</button>
+      <p id="help">WASD — движение · мышь — осмотр · E — взаимодействие<br>F — факел · Esc — освободить мышь</p>
+      <div id="error">Не удалось загрузить Three.js. Проверьте подключение к интернету.</div>
+    </div>
+  </div>
+  <div id="lookArea" aria-label="Проведите пальцем, чтобы осмотреться"></div>
+  <div id="touchUI">
+    <div id="stick"><span id="knob"></span></div>
+    <div id="touchButtons"><div id="numberButtons"><button data-digit="1">1</button><button data-digit="2">2</button><button data-digit="3">3</button></div><button id="touchAction">ДЕЙСТВИЕ</button><button id="touchTorch">ФАКЕЛ</button></div>
+  </div>
+  <script type="module">
+    import * as THREE from 'three';
+    import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+
+    const touchDevice=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0;
+    if(touchDevice)document.body.classList.add('mobile','touch');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x171b19);
+    scene.fog = null;
+    const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 90);
+    camera.position.set(0, 1.65, 5);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, touchDevice?1.5:2));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.22;
+    renderer.shadowMap.enabled = !touchDevice;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new PointerLockControls(camera, document.body);
+    // Важно: камера должна быть в сцене, иначе прикреплённые к ней огни не попадут в расчёт освещения.
+    scene.add(camera);
+    scene.add(new THREE.HemisphereLight(0xd0d5d4, 0x454849, 0.58));
+    const moon = new THREE.DirectionalLight(0xd9dddc, 0.3);
+    moon.position.set(-5, 8, 3); scene.add(moon);
+
+    // Генерируем повторяемую фактуру тесаного известняка прямо в браузере.
+    const stoneCanvas=document.createElement('canvas'); stoneCanvas.width=stoneCanvas.height=1024;
+    const stoneCtx=stoneCanvas.getContext('2d');
+    stoneCtx.fillStyle='#343737'; stoneCtx.fillRect(0,0,1024,1024);
+    let rowY=0,rowIndex=0;
+    while(rowY<1024){
+      const rowH=205+Math.random()*82; let x=(rowIndex%2?-170:-35);
+      while(x<1024){
+        const w=190+Math.random()*165, shade=93+Math.floor(Math.random()*40);
+        const gradient=stoneCtx.createLinearGradient(x,rowY,x,rowY+rowH);
+        gradient.addColorStop(0,`rgb(${shade+9},${shade+9},${shade+9})`); gradient.addColorStop(.45,`rgb(${shade},${shade},${shade})`); gradient.addColorStop(1,`rgb(${shade-15},${shade-15},${shade-15})`);
+        stoneCtx.fillStyle=gradient;
+        stoneCtx.beginPath(); stoneCtx.moveTo(x+7,rowY+4); stoneCtx.lineTo(x+w-9,rowY+2+Math.random()*5); stoneCtx.lineTo(x+w-3,rowY+rowH-7); stoneCtx.lineTo(x+4,rowY+rowH-3); stoneCtx.closePath(); stoneCtx.fill();
+        stoneCtx.strokeStyle='rgba(215,218,216,.10)'; stoneCtx.lineWidth=2; stoneCtx.beginPath(); stoneCtx.moveTo(x+14,rowY+8); stoneCtx.lineTo(x+w-20,rowY+6); stoneCtx.stroke();
+        for(let n=0;n<240;n++){const sx=x+Math.random()*w,sy=rowY+Math.random()*rowH,r=.4+Math.random()*2.2;stoneCtx.fillStyle=Math.random()>.52?'rgba(15,18,18,.16)':'rgba(235,236,231,.12)';stoneCtx.fillRect(sx,sy,r,r*.7);}
+        if(Math.random()>.45){stoneCtx.strokeStyle='rgba(25,28,28,.26)';stoneCtx.lineWidth=1.2;stoneCtx.beginPath();const cx=x+w*(.25+Math.random()*.5),cy=rowY+rowH*(.2+Math.random()*.25);stoneCtx.moveTo(cx,cy);stoneCtx.lineTo(cx-4,cy+rowH*.22);stoneCtx.lineTo(cx+3,cy+rowH*.35);stoneCtx.lineTo(cx-2,cy+rowH*.48);stoneCtx.stroke();}
+        x+=w;
+      }
+      rowY+=rowH; rowIndex++;
+    }
+    const stoneTexture=new THREE.CanvasTexture(stoneCanvas); stoneTexture.colorSpace=THREE.SRGBColorSpace; stoneTexture.wrapS=stoneTexture.wrapT=THREE.RepeatWrapping; stoneTexture.repeat.set(1,1); stoneTexture.anisotropy=renderer.capabilities.getMaxAnisotropy();
+    const floorCanvas=document.createElement('canvas'); floorCanvas.width=floorCanvas.height=1024;
+    const floorCtx=floorCanvas.getContext('2d'); floorCtx.fillStyle='#303333'; floorCtx.fillRect(0,0,1024,1024);
+    for(let y=-120;y<1100;y+=235){for(let x=-120;x<1100;x+=250){const ox=(Math.random()-.5)*40,oy=(Math.random()-.5)*35,w=185+Math.random()*85,h=170+Math.random()*65,v=105+Math.floor(Math.random()*30);floorCtx.fillStyle=`rgb(${v},${v},${v})`;floorCtx.beginPath();floorCtx.moveTo(x+ox+8,y+oy+6);floorCtx.lineTo(x+ox+w-10,y+oy);floorCtx.lineTo(x+ox+w,y+oy+h-12);floorCtx.lineTo(x+ox+12,y+oy+h);floorCtx.closePath();floorCtx.fill();for(let n=0;n<95;n++){floorCtx.fillStyle=Math.random()>.5?'rgba(0,0,0,.12)':'rgba(240,240,240,.09)';floorCtx.fillRect(x+Math.random()*w,y+Math.random()*h,1+Math.random()*3,1+Math.random()*3);}}}
+    const floorTexture=new THREE.CanvasTexture(floorCanvas); floorTexture.colorSpace=THREE.SRGBColorSpace; floorTexture.wrapS=floorTexture.wrapT=THREE.RepeatWrapping; floorTexture.repeat.set(1,1); floorTexture.anisotropy=renderer.capabilities.getMaxAnisotropy();
+    const stone = new THREE.MeshStandardMaterial({ color: 0xbfc2c0, map:stoneTexture, bumpMap:stoneTexture, bumpScale:.055, roughness: 0.94 });
+    const darkStone = new THREE.MeshStandardMaterial({ color: 0x858a88, map:stoneTexture, bumpMap:stoneTexture, bumpScale:.045, roughness: 0.98 });
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0xa2a4a1, map:floorTexture, bumpMap:floorTexture, bumpScale:.07, roughness: 0.96 });
+    const scaleBoxUV=(geometry,w,h,d,material)=>{
+      const uv=geometry.attributes.uv; if(!uv||!material.map)return;
+      const tileU=material===floorMat?3:3, tileV=material===floorMat?3:2.1;
+      for(let face=0;face<6;face++){
+        const uScale=(face<2?d:w)/tileU, vScale=(face<2?h:face<4?d:h)/tileV;
+        for(let vertex=face*4;vertex<face*4+4;vertex++)uv.setXY(vertex,uv.getX(vertex)*uScale,uv.getY(vertex)*vScale);
+      }
+      uv.needsUpdate=true;
+    };
+    const box = (w,h,d,x,y,z,mat=stone) => {
+      const geometry=new THREE.BoxGeometry(w,h,d); scaleBoxUV(geometry,w,h,d,mat);
+      const m = new THREE.Mesh(geometry, mat);
+      m.position.set(x,y,z); scene.add(m); return m;
+    };
+
+    // Каменный зал: пол, потолок и стены с открытым проходом в дальнем конце.
+    box(18,.45,30,0,-.25,-8,floorMat);
+    // Сводчатая кровля из камня вместо плоской потолочной плиты.
+    const vaultShape=new THREE.Shape();
+    vaultShape.moveTo(-9,4.22); vaultShape.quadraticCurveTo(-8.5,5.35,0,5.42); vaultShape.quadraticCurveTo(8.5,5.35,9,4.22); vaultShape.lineTo(9,6.35); vaultShape.lineTo(-9,6.35); vaultShape.closePath();
+    const vaultGeometry=new THREE.ExtrudeGeometry(vaultShape,{depth:30,bevelEnabled:false,steps:1});
+    const vault=new THREE.Mesh(vaultGeometry,darkStone); vault.position.z=-23; scene.add(vault);
+    box(.6,5.5,30,-9,2.5,-8,stone); box(.6,5.5,30,9,2.5,-8,stone);
+    box(5.5,5.5,.6,-6.25,2.5,7.2,stone); box(5.5,5.5,.6,6.25,2.5,7.2,stone);
+    box(6,1.3,.7,0,4.85,7.2,stone);
+    // Закрываем широкую щель во входной стене: здесь была незапланированная дыра напротив арки.
+    box(7,4.2,.62,0,2.1,7.2,stone);
+    box(2.1,4.1,.8,-2.8,2.05,-20,darkStone); box(2.1,4.1,.8,2.8,2.05,-20,darkStone);
+    box(3.5,.5,.9,0,4.9,-20,darkStone);
+
+    // Стрельчатая готическая арка над проходом.
+    const archShape=new THREE.Shape();
+    archShape.moveTo(-2.45,0); archShape.lineTo(-2.45,3.15); archShape.quadraticCurveTo(-2.35,4.25,0,5.1); archShape.quadraticCurveTo(2.35,4.25,2.45,3.15); archShape.lineTo(2.45,0); archShape.closePath();
+    const archHole=new THREE.Path();
+    archHole.moveTo(-1.88,.08); archHole.lineTo(-1.88,3.1); archHole.quadraticCurveTo(-1.78,3.85,0,4.58); archHole.quadraticCurveTo(1.78,3.85,1.88,3.1); archHole.lineTo(1.88,.08); archHole.closePath(); archShape.holes.push(archHole);
+    const archGeometry=new THREE.ExtrudeGeometry(archShape,{depth:.42,bevelEnabled:true,bevelSegments:2,steps:1,bevelSize:.045,bevelThickness:.045});
+    const arch=new THREE.Mesh(archGeometry,stone); arch.position.set(0,.15,-20.47); scene.add(arch);
+
+    // Тяжёлая дубовая дверь закрывает проём и открывается только при спуске в подземелье.
+    const woodCanvas=document.createElement('canvas'); woodCanvas.width=512; woodCanvas.height=512;
+    const woodCtx=woodCanvas.getContext('2d');
+    const woodGrad=woodCtx.createLinearGradient(0,0,512,0); woodGrad.addColorStop(0,'#2d2119');woodGrad.addColorStop(.5,'#493528');woodGrad.addColorStop(1,'#291e18');woodCtx.fillStyle=woodGrad;woodCtx.fillRect(0,0,512,512);
+    for(let i=0;i<180;i++){const x=Math.random()*512;woodCtx.strokeStyle=Math.random()>.5?'rgba(13,9,7,.28)':'rgba(187,151,105,.12)';woodCtx.lineWidth=.5+Math.random()*2;woodCtx.beginPath();woodCtx.moveTo(x,0);woodCtx.bezierCurveTo(x+(Math.random()-.5)*35,150,x+(Math.random()-.5)*35,350,x+(Math.random()-.5)*20,512);woodCtx.stroke();}
+    const woodTexture=new THREE.CanvasTexture(woodCanvas);woodTexture.colorSpace=THREE.SRGBColorSpace;
+    const woodMat=new THREE.MeshStandardMaterial({map:woodTexture,bumpMap:woodTexture,bumpScale:.035,color:0xb8b0a2,roughness:.88});
+    const hallDoor=new THREE.Group();hallDoor.position.set(0,.12,-19.88);scene.add(hallDoor);
+    const doorShape=new THREE.Shape();doorShape.moveTo(-1.84,0);doorShape.lineTo(-1.84,3.05);doorShape.quadraticCurveTo(-1.82,3.9,0,4.43);doorShape.quadraticCurveTo(1.82,3.9,1.84,3.05);doorShape.lineTo(1.84,0);doorShape.closePath();
+    const doorMesh=new THREE.Mesh(new THREE.ExtrudeGeometry(doorShape,{depth:.16,bevelEnabled:false}),woodMat);hallDoor.add(doorMesh);
+    const ironMat=new THREE.MeshStandardMaterial({color:0x343737,metalness:.72,roughness:.48});
+    for(const y of [.72,2.55]){const strap=new THREE.Mesh(new THREE.BoxGeometry(3.55,.13,.08),ironMat);strap.position.set(0,y,.19);hallDoor.add(strap);for(const x of [-1.55,-.78,0,.78,1.55]){const bolt=new THREE.Mesh(new THREE.SphereGeometry(.055,8,6),new THREE.MeshStandardMaterial({color:0x8c7956,metalness:.68,roughness:.4}));bolt.position.set(x,y,.25);hallDoor.add(bolt);}}
+    const doorRing=new THREE.Mesh(new THREE.TorusGeometry(.14,.035,8,18),ironMat);doorRing.position.set(.9,1.7,.24);hallDoor.add(doorRing);
+
+    // Ребристый свод, пилястры и узкие бойницы, характерные для крепостного зала.
+    const ribMat=new THREE.MeshStandardMaterial({color:0x736b5b,map:stoneTexture,bumpMap:stoneTexture,bumpScale:.035,roughness:.92});
+    for(const z of [-17,-12,-7,-2,3]){
+      const curve=new THREE.CatmullRomCurve3([new THREE.Vector3(-8.55,4.45,z),new THREE.Vector3(-6,4.78,z),new THREE.Vector3(-3,5.03,z),new THREE.Vector3(0,5.18,z),new THREE.Vector3(3,5.03,z),new THREE.Vector3(6,4.78,z),new THREE.Vector3(8.55,4.45,z)]);
+      const rib=new THREE.Mesh(new THREE.TubeGeometry(curve,32,.16,8,false),ribMat); scene.add(rib);
+      for(const side of [-1,1]){
+        box(.42,5,.52,side*8.45,2.5,z,stone);
+        box(.72,.22,.78,side*8.45,4.92,z,stone);
+        box(.7,.32,.76,side*8.45,.25,z,stone);
+        if(z===-17||z===-7||z===3){
+          box(.04,1.35,.2,side*8.68,3.2,z, darkStone);
+          box(.16,.18,.42,side*8.68,3.98,z,stone); box(.16,.18,.42,side*8.68,2.43,z,stone);
+        }
+      }
+    }
+    const ridgeCurve=new THREE.CatmullRomCurve3([new THREE.Vector3(0,5.18,-19),new THREE.Vector3(0,5.18,-13),new THREE.Vector3(0,5.18,-7),new THREE.Vector3(0,5.18,-1),new THREE.Vector3(0,5.18,5)]);
+    scene.add(new THREE.Mesh(new THREE.TubeGeometry(ridgeCurve,32,.18,8,false),ribMat));
+
+    // Старинное знамя рода: ткань и герб нарисованы на процедурной текстуре.
+    const bannerCanvas=document.createElement('canvas'); bannerCanvas.width=256; bannerCanvas.height=384;
+    const bc=bannerCanvas.getContext('2d'); bc.fillStyle='#332322'; bc.fillRect(18,8,220,366); bc.fillStyle='#6e302b'; bc.fillRect(28,18,200,346);
+    bc.strokeStyle='#b59453'; bc.lineWidth=7; bc.strokeRect(38,28,180,326); bc.fillStyle='#d5b66e';
+    bc.beginPath(); bc.moveTo(128,82); bc.lineTo(151,115); bc.lineTo(182,104); bc.lineTo(165,137); bc.lineTo(184,158); bc.lineTo(145,158); bc.lineTo(128,194); bc.lineTo(111,158); bc.lineTo(72,158); bc.lineTo(91,137); bc.lineTo(74,104); bc.lineTo(105,115); bc.closePath(); bc.fill();
+    bc.fillRect(122,195,12,74); bc.fillRect(91,222,74,11); bc.fillRect(90,289,76,8);
+    const bannerTex=new THREE.CanvasTexture(bannerCanvas); bannerTex.colorSpace=THREE.SRGBColorSpace;
+    const banner=new THREE.Mesh(new THREE.PlaneGeometry(1.65,2.5),new THREE.MeshStandardMaterial({map:bannerTex,roughness:1,side:THREE.DoubleSide})); banner.position.set(-5.4,3.35,6.83); scene.add(banner);
+    const banner2=banner.clone(); banner2.position.x=5.4; scene.add(banner2);
+
+    // Каменная кладка и обломки, расставленные процедурно.
+    let seed = 41;
+    const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    for (const side of [-1,1]) {
+      for (let z=-18; z<5; z+=2.1) {
+        const y = .8 + random()*2.9;
+        const width = .25 + random()*.7;
+        box(width,.16,.12,side*(8.66-random()*.08),y,z+(random()-.5)*.8,darkStone);
+      }
+    }
+    for (let i=0;i<30;i++) {
+      const x=(random()-.5)*15, z=4-random()*22;
+      if (Math.abs(x)<1.8 && z<-16) continue;
+      const rubble = new THREE.Mesh(new THREE.DodecahedronGeometry(.15+random()*.42,0), i%2?darkStone:stone);
+      rubble.position.set(x,.03,z); rubble.rotation.set(random(),random(),random()); rubble.scale.y=.45+random(); scene.add(rubble);
+    }
+    // Тусклая синеватая щель за аркой.
+    const exitGlow = new THREE.PointLight(0x536879, 0.28, 5, 2);
+    exitGlow.position.set(0,2.1,-21.5); scene.add(exitGlow);
+
+    // Записка на каменном постаменте — первая точка взаимодействия.
+    box(1.05,.72,.8,0,.36,1.0,darkStone);
+    const paper = new THREE.Mesh(new THREE.BoxGeometry(.52,.035,.38), new THREE.MeshStandardMaterial({color:0xb8a77d,roughness:1}));
+    paper.position.set(0,.745,1); paper.rotation.y=-.12; scene.add(paper);
+    const paperMark = new THREE.Mesh(new THREE.BoxGeometry(.24,.006,.018), new THREE.MeshBasicMaterial({color:0x514333}));
+    paperMark.position.set(0,.766,.98); paperMark.rotation.y=-.12; scene.add(paperMark);
+    // Семейная хроника рядом с осыпавшейся библиотекой.
+    box(1.25,.78,.95,-3.6,.39,-7.2,darkStone);
+    const chronicle=new THREE.Mesh(new THREE.BoxGeometry(.52,.12,.42),new THREE.MeshStandardMaterial({color:0x554331,roughness:.95}));chronicle.position.set(-3.6,.84,-7.2);chronicle.rotation.y=.18;scene.add(chronicle);
+    const chronicleBand=new THREE.Mesh(new THREE.BoxGeometry(.06,.13,.43),new THREE.MeshStandardMaterial({color:0x9a7848,roughness:.75,metalness:.12}));chronicleBand.position.set(0,.01,0);chronicle.add(chronicleBand);
+
+    // Факел прикреплён к камере: свет слегка дрожит, как от живого пламени.
+    const torch = new THREE.PointLight(0xffd3a0, 27, 22, 1.35);
+    torch.position.set(.32,-.36,-.82); camera.add(torch);
+    const torchTarget = new THREE.Object3D();
+    torchTarget.position.set(0,0,-8); camera.add(torchTarget);
+    const torchBeam = new THREE.SpotLight(0xffdfb8, 38, 26, Math.PI/5.5, .56, 1.2);
+    torchBeam.castShadow=true;
+    torchBeam.shadow.mapSize.set(1024,1024);
+    torchBeam.shadow.bias=-0.00025;
+    torchBeam.shadow.normalBias=.025;
+    torchBeam.shadow.camera.near=.1;
+    torchBeam.shadow.camera.far=26;
+    torchBeam.position.set(.24,-.26,-.62); torchBeam.target=torchTarget; camera.add(torchBeam);
+    const torchHandle=new THREE.Mesh(new THREE.CylinderGeometry(.035,.06,.52,8),new THREE.MeshStandardMaterial({color:0x49301d,roughness:.82}));
+    torchHandle.position.set(.32,-.67,-.92); torchHandle.rotation.x=-.22; camera.add(torchHandle);
+    const flame=new THREE.Mesh(new THREE.ConeGeometry(.045,.17,9),new THREE.MeshBasicMaterial({color:0xff8a24}));
+    flame.position.set(.32,-.36,-.84); camera.add(flame);
+    const flameCore=new THREE.Mesh(new THREE.ConeGeometry(.023,.1,8),new THREE.MeshBasicMaterial({color:0xffdc78}));
+    flameCore.position.set(.32,-.35,-.84); camera.add(flameCore);
+    let torchOn = true;
+
+    // Подземная лаборатория, скрытая за проходом в конце зала.
+    const cellar = new THREE.Group(); cellar.position.z=-38; cellar.visible=false; scene.add(cellar);
+    const cellarBox = (w,h,d,x,y,z,mat=stone) => { const g=new THREE.BoxGeometry(w,h,d);scaleBoxUV(g,w,h,d,mat);const m=new THREE.Mesh(g,mat);m.position.set(x,y,z);cellar.add(m);return m; };
+    cellarBox(14,.5,24,0,-.25,0,floorMat); cellarBox(14,.5,24,0,5,0,darkStone);
+    cellarBox(.6,5.5,24,-7,2.5,0,stone); cellarBox(.6,5.5,24,7,2.5,0,stone);
+    cellarBox(5.2,5.5,.6,-4.4,2.5,-12,stone); cellarBox(5.2,5.5,.6,4.4,2.5,-12,stone); cellarBox(3.6,1.2,.6,0,4.9,-12,stone); cellarBox(14,5.5,.6,0,2.5,12,stone);
+    for (const x of [-4.8,4.8]) for (const z of [-7,-2,3,8]) cellarBox(.65,4.8,.65,x,2.4,z,darkStone);
+    cellarBox(2.4,.85,1.3,0,.42,-6.5,darkStone);
+    const vessel = new THREE.Mesh(new THREE.IcosahedronGeometry(.28,1),new THREE.MeshStandardMaterial({color:0x52766d,emissive:0x1b594b,emissiveIntensity:1.6,roughness:.2,metalness:.25}));
+    vessel.position.set(0,1.02,-6.5); cellar.add(vessel);
+    const vesselGlow = new THREE.PointLight(0x53a987,1.5,4,2); vesselGlow.position.set(0,1.4,-6.5); cellar.add(vesselGlow);
+    const gold = new THREE.Mesh(new THREE.BoxGeometry(.8,.22,.38),new THREE.MeshStandardMaterial({color:0xb38a37,metalness:.72,roughness:.3}));
+    gold.position.set(2.4,.14,-8); cellar.add(gold);
+    cellarBox(1.45,.58,1.05,2.5,.29,-6.8,darkStone);
+    const charlesJournal=new THREE.Mesh(new THREE.BoxGeometry(.62,.11,.48),new THREE.MeshStandardMaterial({color:0x282522,roughness:.95}));charlesJournal.position.set(2.5,.64,-6.8);charlesJournal.rotation.y=-.1;cellar.add(charlesJournal);
+    for (let i=0;i<5;i++) { const rune=cellarBox(.65,.035,.035,0,.88,-7.2+i*.22,new THREE.MeshStandardMaterial({color:0x7d3b2b,emissive:0x40130d,emissiveIntensity:.35})); rune.rotation.y=.16; }
+    const gate = new THREE.Group(); gate.position.set(0,0,-11.55); cellar.add(gate);
+    const gateMesh = new THREE.Mesh(new THREE.BoxGeometry(3.2,3.7,.28),new THREE.MeshStandardMaterial({color:0x211c17,roughness:.8,metalness:.25})); gateMesh.position.y=1.85; gate.add(gateMesh);
+    const gateBars = [];
+    for(let i=0;i<5;i++){ const bar=new THREE.Mesh(new THREE.BoxGeometry(.09,3.8,.12),new THREE.MeshStandardMaterial({color:0x6a5433,metalness:.75,roughness:.35})); bar.position.set(-1.3+i*.65,1.85,.2); gate.add(bar); gateBars.push(bar); }
+    const gateRuneMat=new THREE.MeshBasicMaterial({color:0x9a6d36});
+    for(let i=0;i<3;i++){ const mark=new THREE.Mesh(new THREE.TorusGeometry(.23,.035,6,16),gateRuneMat); mark.position.set(-.7+i*.7,2.1,.24); gate.add(mark); }
+
+    // Семейный некрополь: три гробницы раскрывают историю проклятия по частям.
+    const crypt=new THREE.Group();crypt.position.z=-75;crypt.visible=false;scene.add(crypt);
+    const cryptBox=(w,h,d,x,y,z,mat=stone)=>{const g=new THREE.BoxGeometry(w,h,d);scaleBoxUV(g,w,h,d,mat);const m=new THREE.Mesh(g,mat);m.position.set(x,y,z);crypt.add(m);return m;};
+    cryptBox(14,.5,30,0,-.25,0,floorMat);cryptBox(14,.5,30,0,5,0,darkStone);cryptBox(.6,5.5,30,-7,2.5,0,stone);cryptBox(.6,5.5,30,7,2.5,0,stone);
+    cryptBox(5.2,5.5,.6,-4.4,2.5,14.7,stone);cryptBox(5.2,5.5,.6,4.4,2.5,14.7,stone);cryptBox(3.6,1.2,.6,0,4.9,14.7,stone);
+    cryptBox(5.2,5.5,.6,-4.4,2.5,-14.7,stone);cryptBox(5.2,5.5,.6,4.4,2.5,-14.7,stone);cryptBox(3.6,1.2,.6,0,4.9,-14.7,stone);
+    for(const z of [-10,-3,4,11])for(const x of [-4.7,4.7])cryptBox(.55,4.8,.55,x,2.4,z,darkStone);
+    const cryptTargetMat=new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false,colorWrite:false});
+    const tombTargets={};
+    function makeTomb(id,x,z){
+      cryptBox(2.45,.38,3.15,x,.19,z,darkStone);cryptBox(1.95,.62,2.55,x,.68,z,stone);cryptBox(2.08,.18,2.75,x,1.08,z,darkStone);
+      const body=new THREE.Mesh(new THREE.CapsuleGeometry(.27,.75,4,8),darkStone);body.rotation.x=Math.PI/2;body.position.set(x,1.28,z);crypt.add(body);
+      const head=new THREE.Mesh(new THREE.SphereGeometry(.29,10,8),stone);head.position.set(x,1.3,z-.83);crypt.add(head);
+      const crossV=cryptBox(.1,.55,.09,x,1.38,z,stone);const crossH=cryptBox(.38,.1,.09,x,1.5,z,stone);
+      const target=new THREE.Mesh(new THREE.BoxGeometry(2.8,2.1,3.5),cryptTargetMat);target.position.set(x,1.2,z);crypt.add(target);tombTargets[id]=target;
+      return {body,head,crossV,crossH};
+    }
+    makeTomb('michel',-4.15,-3.3);makeTomb('henri',4.15,-3.3);makeTomb('father',0,-9.6);
+    const signet=new THREE.Mesh(new THREE.TorusGeometry(.11,.035,8,18),new THREE.MeshStandardMaterial({color:0xc2a15d,metalness:.8,roughness:.27}));signet.position.set(.32,1.22,-9.6);signet.rotation.x=Math.PI/2;crypt.add(signet);
+    const cryptDoor=new THREE.Group();cryptDoor.position.set(0,0,-14.35);crypt.add(cryptDoor);
+    const cryptDoorMat=new THREE.MeshStandardMaterial({color:0x343a39,roughness:.82,metalness:.16});
+    const cryptSlab=new THREE.Mesh(new THREE.BoxGeometry(3.35,4.15,.42),cryptDoorMat);cryptSlab.position.y=2.05;cryptDoor.add(cryptSlab);
+    for(let i=0;i<3;i++){const cross=new THREE.Mesh(new THREE.BoxGeometry(.12,.75,.08),ironMat);cross.position.set(-.72+i*.72,2.5,.25);cryptDoor.add(cross);const bar=new THREE.Mesh(new THREE.BoxGeometry(.42,.1,.08),ironMat);bar.position.set(-.72+i*.72,2.48,.25);cryptDoor.add(bar);}
+
+    // Последняя крипта и силуэт Шарля-колдуна.
+    const finalRoom=new THREE.Group(); finalRoom.position.z=-105; finalRoom.visible=false; scene.add(finalRoom);
+    const finalBox=(w,h,d,x,y,z,mat=stone)=>{const g=new THREE.BoxGeometry(w,h,d);scaleBoxUV(g,w,h,d,mat);const m=new THREE.Mesh(g,mat);m.position.set(x,y,z);finalRoom.add(m);return m;};
+    finalBox(14,.5,24,0,-.25,0,floorMat); finalBox(14,.5,24,0,5,0,darkStone); finalBox(.6,5.5,24,-7,2.5,0,stone); finalBox(.6,5.5,24,7,2.5,0,stone); finalBox(14,5.5,.6,0,2.5,-12,stone); finalBox(14,5.5,.6,0,2.5,12,stone);
+    const charles=new THREE.Group(); charles.position.set(0,0,-5); finalRoom.add(charles);
+    const robe=new THREE.Mesh(new THREE.CylinderGeometry(.42,.95,2.5,9),new THREE.MeshStandardMaterial({color:0x111212,roughness:.95})); robe.position.y=1.25; charles.add(robe);
+    const head=new THREE.Mesh(new THREE.SphereGeometry(.38,12,10),new THREE.MeshStandardMaterial({color:0x9b9587,roughness:.95})); head.position.y=2.75; charles.add(head);
+    const eyeMat=new THREE.MeshBasicMaterial({color:0x050000});
+    for(const x of [-.14,.14]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.065,8,8),eyeMat);eye.position.set(x,2.79,-.32);charles.add(eye);}
+    const charlesGlow=new THREE.PointLight(0x6d2416,.8,5,2); charlesGlow.position.set(0,2.2,-5); finalRoom.add(charlesGlow);
+
+    const keys = new Set();
+    let gameActive=false;
+    const touchMove={x:0,y:0};
+    let noteOpen = false;
+    let letterRead = false;
+    let chronicleRead = false;
+    let inCellar = false;
+    let inCrypt = false;
+    let inFinal = false;
+    let clueKnown = false;
+    let journalRead = false;
+    const tombsRead=new Set();
+    let ringFound=false;
+    let puzzleActive = false;
+    let gateProgress = 0;
+    let gameFinished = false;
+    let dialogueStep = 0;
+    let currentTarget = '';
+    const prompt = document.querySelector('#prompt');
+    const notePanel = document.querySelector('#notePanel');
+    const raycaster = new THREE.Raycaster();
+    const noteParts = [paper,paperMark];
+    const objective=document.querySelector('#objective');
+    const noteTitle=document.querySelector('#noteTitle');
+    const noteText=document.querySelector('#noteText');
+    const overlay=document.querySelector('#overlay');
+    const startButton=document.querySelector('#start');
+    const setReading=(title,text)=>{noteOpen=true;notePanel.hidden=false;noteTitle.textContent=title;noteText.textContent=text;};
+    const finishGame=(survived)=>{
+      gameFinished=true;dialogueStep=0;noteOpen=false;notePanel.hidden=true;controls.unlock();
+      overlay.querySelector('h1').textContent=survived?'РАССВЕТ':'НАСЛЕДНИЕ ШАРЛЯ';
+      document.querySelector('#subtitle').textContent=survived?'Антуан покинул замок до тридцать второго дня рождения. Впервые за шесть веков проклятие больше не зовёт его по имени.':'Антуан выпил эликсир. Замок обрёл нового бессмертного хозяина — и проклятие получило продолжение.';
+      startButton.textContent='Начать заново';startButton.onclick=()=>location.reload();
+      document.querySelector('#help').textContent=survived?'Вы сожгли эликсир вместе с тайной Шарля.':'Последний наследник стал частью проклятия.';
+    };
+    scene.traverse(object=>{if(object.isMesh){object.castShadow=true;object.receiveShadow=true;}});
+    addEventListener('keydown', e => {
+      keys.add(e.code);
+      if (e.code==='KeyF' && !e.repeat) { torchOn=!torchOn; torch.visible=torchOn; torchBeam.visible=torchOn; flame.visible=torchOn; flameCore.visible=torchOn; document.querySelector('#torchState').textContent=torchOn?'ЗАЖЖЁН':'ПОГАШЕН'; }
+      if (e.code==='KeyE' && !e.repeat) {
+        if (noteOpen) { noteOpen=false; notePanel.hidden=true; }
+        else if (currentTarget==='letter') { letterRead=true;setReading('Записка Пьера','«Антуан, я больше не могу скрывать правду. Шесть веков назад граф Анри убил старого Мишеля. Сын Мишеля, Шарль, поклялся отомстить всему роду. Твой отец не погиб случайно: он искал дверь под северной башней. В ночь его смерти я слышал голос из камня. Не спускайся один». На полях: «До дня рождения осталось шесть дней».');objective.textContent=chronicleRead?'Теперь отыщите проход под северной башней.':'Найдите семейную хронику в старом зале.'; }
+        else if (currentTarget==='chronicle') { chronicleRead=true;setReading('Хроника рода де С.','На страницах — имена и даты за шесть столетий. Каждый наследник умирал перед тридцать вторым днём рождения. Причины разные: падение, болезнь, несчастный случай. В последней записи рука Пьера дрожит: «Я видел его лицо. Шарль не стареет. Он ждёт последнего из рода». Между страницами спрятан план северного подземелья.');objective.textContent=letterRead?'Записка Пьера указывала на дверь под северной башней.':'Сначала прочитайте записку Пьера.'; }
+        else if (currentTarget==='passage') {
+          if(!letterRead||!chronicleRead){setReading('Дверь под башней','Тяжёлая дубовая дверь заперта. На ней герб рода и свежие царапины. Сначала нужно понять, почему Пьер пытался скрыть историю семьи.');}
+          else{document.querySelector('#fade').classList.add('active');hallDoor.visible=false;setTimeout(()=>{inCellar=true;cellar.visible=true;camera.position.set(0,1.65,-29);objective.textContent='В лаборатории найдите колбу и дневник Шарля.';document.querySelector('#fade').classList.remove('active');},450);}
+        }
+        else if (currentTarget==='lockedGate') { setReading('Рунная дверь','На двери три символа, но порядок замка неясен. В лаборатории должны быть записи Шарля и его эликсир.'); }
+        else if (currentTarget==='vessel') { clueKnown=true;setReading('Алхимическая колба','Зелёная жидкость шевелится, хотя колба неподвижна. На камне выцарапано: «Жизнь требует платы. Кровь рода — ключ к долголетию». На дне — знак трёх рун. В колбе отражается не ваше лицо, а лицо старика.');objective.textContent=journalRead?'Введите на двери код 3–2–1.':'Найдите дневник Шарля рядом с алхимическим столом.'; }
+        else if (currentTarget==='journal') { journalRead=true;setReading('Дневник Шарля, 1412 год','«Эликсир остановил старение, но не утолил жажду мести. Кровь потомков Анри удерживает меня в этом мире. Последнюю дверь я запечатал тремя знаками: три, два, один — как последние удары сердца Мишеля. Если наследник дошёл сюда, значит, я не сумел забыть».');objective.textContent=clueKnown?'Рунная дверь впереди. Введите код 3–2–1.':'Исследуйте колбу на алхимическом столе.'; }
+        else if (currentTarget==='gate') { puzzleActive=true;gateProgress=0;setReading('Рунный замок','Дневник называет последние удары сердца Мишеля: три, два, один. Нажмите клавиши 3, 2, 1 по порядку. Ошибка сбрасывает последовательность.'); }
+        else if (currentTarget==='tombMichel') { tombsRead.add('michel');setReading('Гробница Мишеля','Мишель де С., придворный алхимик, погиб в 1281 году от руки графа Анри. На обратной стороне плиты выцарапано: «Мой сын Шарль бежал в лес. Если он вернётся, не впускайте его в замок». Запись Пьера была правдой: месть началась с убийства одного человека.');objective.textContent=`Исследуйте гробницы некрополя: ${tombsRead.size}/3.`; }
+        else if (currentTarget==='tombHenri') { tombsRead.add('henri');setReading('Гробница Анри','Граф Анри умер в 1282 году, через год после убийства Мишеля. Официально — от лихорадки. Но на крышке выбиты слова: «Я заплатил за свою гордыню. Пусть дети не отвечают за грех отца». Проклятие пережило и раскаяние, и смерть виновника.');objective.textContent=`Исследуйте гробницы некрополя: ${tombsRead.size}/3.`; }
+        else if (currentTarget==='tombFather') { tombsRead.add('father');ringFound=true;signet.visible=false;setReading('Гробница отца','На внутренней стороне крышки — последние слова отца Антуана: «Я нашёл Шарля. Он не старик и не призрак. Он выходит из стены, когда гаснет свет. Пьер, если сын вернётся, отдай ему перстень. Пусть знает: я пошёл вниз сам, чтобы проклятие закончилось на мне». Вы забираете фамильный перстень.');objective.textContent=`Исследуйте гробницы некрополя: ${tombsRead.size}/3. Перстень отца у вас.`; }
+        else if (currentTarget==='cryptExit') { if(tombsRead.size<3||!ringFound){setReading('Запечатанная гробница','Три плиты складываются в одну историю. На центральной двери вырезан герб де С. Она не откроется, пока вы не прочтёте все надписи и не заберёте перстень отца.');}else{document.querySelector('#fade').classList.add('active');cryptDoor.visible=false;setTimeout(()=>{inFinal=true;finalRoom.visible=true;camera.position.set(0,1.65,-95);objective.textContent='Войдите в последнюю крипту и найдите Шарля.';document.querySelector('#fade').classList.remove('active');},450);} }
+        else if (currentTarget==='charles') { dialogueStep=1;setReading('Шарль-колдун','Незнакомец медленно поднимает голову. «Я — Шарль, сын Мишеля. Шестьсот лет я ждал последнего наследника Анри. Твой отец нашёл мой проход, но не успел дойти до меня. Я направил камень ему на голову».\n\n1 — Ты убил моего отца.\n2 — Как прекратить проклятие?'); }
+      }
+      if (puzzleActive && !e.repeat && ['Digit1','Digit2','Digit3'].includes(e.code)) {
+        const value=Number(e.code.slice(-1)), solution=[3,2,1];
+        if(value===solution[gateProgress]) gateProgress++; else gateProgress=0;
+        if(gateProgress===solution.length){ puzzleActive=false;noteOpen=false;notePanel.hidden=true;gate.visible=false;inCrypt=true;crypt.visible=true;camera.position.set(0,1.65,-59);objective.textContent='Исследуйте три гробницы и найдите перстень отца.'; }
+        else document.querySelector('#noteText').textContent=`Руна ${gateProgress} из 3 принята. ${gateProgress ? 'Продолжайте последовательность.' : 'Ошибка. Начните заново: 3, 2, 1.'}`;
+      }
+      if(dialogueStep>0&&!e.repeat&&['Digit1','Digit2'].includes(e.code)){
+        const answer=Number(e.code.slice(-1));
+        if(dialogueStep===1){dialogueStep=2;noteTitle.textContent=answer===1?'Последнее признание':'Цена эликсира';noteText.textContent=(answer===1?'«Да. Я устроил смерть твоего отца. Я хотел, чтобы последний из рода сам пришёл ко мне». ':'«Сожги эликсир, и связь оборвётся. Но я не позволю тебе уйти с моим бессмертием». ')+ '\n\nШарль указывает на зелёный огонь в колбе.\n1 — Разбить колбу и сжечь эликсир факелом.\n2 — Выпить эликсир и занять место Шарля.';}
+        else if(dialogueStep===2){finishGame(answer===1);}
+      }
+    });
+    addEventListener('keyup', e => keys.delete(e.code));
+    const beginGame=()=>{
+      if(touchDevice){gameActive=true;overlay.style.display='none';document.querySelector('#bottom').textContent='Левый круг — движение · свайп справа — осмотр';}
+      else controls.lock();
+    };
+    startButton.addEventListener('click', beginGame);
+    controls.addEventListener('lock', () => {gameActive=true;overlay.style.display='none';});
+    controls.addEventListener('unlock', () => { if(gameFinished) overlay.style.display='grid'; else if(!noteOpen){gameActive=false;overlay.style.display='grid';} });
+    const lookArea=document.querySelector('#lookArea');
+    let lookPointer=null,lastLookX=0,lastLookY=0;
+    lookArea.addEventListener('pointerdown',e=>{if(!gameActive)return;lookPointer=e.pointerId;lastLookX=e.clientX;lastLookY=e.clientY;lookArea.setPointerCapture(e.pointerId);e.preventDefault();});
+    lookArea.addEventListener('pointermove',e=>{if(lookPointer!==e.pointerId||!gameActive||noteOpen)return;const dx=e.clientX-lastLookX,dy=e.clientY-lastLookY;lastLookX=e.clientX;lastLookY=e.clientY;controls.getObject().rotation.y-=dx*.0042;camera.rotation.x=THREE.MathUtils.clamp(camera.rotation.x-dy*.0042,-Math.PI*.48,Math.PI*.48);});
+    const releaseLook=e=>{if(lookPointer===e.pointerId)lookPointer=null;};
+    lookArea.addEventListener('pointerup',releaseLook);lookArea.addEventListener('pointercancel',releaseLook);
+    const stick=document.querySelector('#stick'),knob=document.querySelector('#knob');
+    let stickPointer=null;
+    const resetStick=()=>{stickPointer=null;touchMove.x=0;touchMove.y=0;knob.style.transform='translate(0px,0px)';};
+    stick.addEventListener('pointerdown',e=>{if(!gameActive)return;stickPointer=e.pointerId;stick.setPointerCapture(e.pointerId);updateStick(e);e.preventDefault();});
+    const updateStick=e=>{const r=stick.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),max=39,len=Math.hypot(dx,dy)||1,scale=Math.min(1,max/len),x=dx*scale,y=dy*scale;touchMove.x=x/max;touchMove.y=-y/max;knob.style.transform=`translate(${x}px,${y}px)`;};
+    stick.addEventListener('pointermove',e=>{if(stickPointer===e.pointerId)updateStick(e);});
+    stick.addEventListener('pointerup',resetStick);stick.addEventListener('pointercancel',resetStick);
+    const tapKey=code=>{window.dispatchEvent(new KeyboardEvent('keydown',{code,bubbles:true}));window.dispatchEvent(new KeyboardEvent('keyup',{code,bubbles:true}));};
+    document.querySelector('#touchAction').addEventListener('pointerdown',e=>{e.preventDefault();tapKey('KeyE');});
+    document.querySelector('#touchTorch').addEventListener('pointerdown',e=>{e.preventDefault();tapKey('KeyF');});
+    document.querySelectorAll('[data-digit]').forEach(button=>button.addEventListener('pointerdown',e=>{e.preventDefault();tapKey(`Digit${button.dataset.digit}`);}));
+    controls.addEventListener('error', () => document.querySelector('#error').style.display='block');
+    addEventListener('resize', () => { camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); });
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt=Math.min(clock.getDelta(),.05), t=clock.elapsedTime;
+      if (torchOn) { const flicker=25+Math.sin(t*17)*1.3+Math.sin(t*31)*.8; torch.intensity=flicker; torchBeam.intensity=flicker*1.45; flame.scale.y=.85+Math.sin(t*23)*.12; flameCore.scale.y=.8+Math.sin(t*19)*.1; }
+      const direction=new THREE.Vector3(Number(keys.has('KeyD'))-Number(keys.has('KeyA'))+touchMove.x,0,Number(keys.has('KeyW'))-Number(keys.has('KeyS'))+touchMove.y);
+      if (!noteOpen && direction.lengthSq()) { direction.normalize(); controls.moveRight(direction.x*dt*3.1); controls.moveForward(direction.z*dt*3.1); }
+      // Не даём уйти сквозь стены и за пределы комнаты.
+      const bounds=inFinal?[-118.5,-94]:inCrypt?[-88.5,-58]:inCellar?[-48.5,-28]:[-19,6.35];
+      camera.position.x=THREE.MathUtils.clamp(camera.position.x,(inCellar||inCrypt||inFinal)?-5.8:-8,(inCellar||inCrypt||inFinal)?5.8:8);
+      camera.position.z=THREE.MathUtils.clamp(camera.position.z,bounds[0],bounds[1]);
+      camera.position.y=1.65+Math.sin(t*1.25)*.012+(direction.lengthSq()?Math.abs(Math.sin(t*9))*.024:0);
+      currentTarget='';
+      if (!noteOpen && gameActive && !inCellar && !inFinal) {
+        raycaster.setFromCamera(new THREE.Vector2(0,0),camera);
+        if(camera.position.distanceTo(new THREE.Vector3(0,1.65,1.0))<3&&raycaster.intersectObjects(noteParts).length){currentTarget='letter';prompt.textContent='E — прочитать записку Пьера';}
+        else if(camera.position.distanceTo(new THREE.Vector3(-3.6,1.65,-7.2))<3&&raycaster.intersectObject(chronicle,true).length){currentTarget='chronicle';prompt.textContent='E — прочитать семейную хронику';}
+        else if(camera.position.z < -15 && camera.position.distanceTo(new THREE.Vector3(0,1.65,-19.5))<4 && raycaster.ray.direction.z < -.75){currentTarget='passage';prompt.textContent='E — проверить дубовую дверь';}
+      } else if (!noteOpen && gameActive && inCellar && camera.position.distanceTo(new THREE.Vector3(0,1.65,-44.5))<4) {
+        raycaster.setFromCamera(new THREE.Vector2(0,0),camera);
+        if(raycaster.intersectObject(vessel).length){currentTarget='vessel';prompt.textContent='E — осмотреть алхимическую колбу';}
+        else if(raycaster.intersectObject(charlesJournal).length){currentTarget='journal';prompt.textContent='E — прочитать дневник Шарля';}
+      } else if (!noteOpen && gameActive && inCellar && camera.position.distanceTo(new THREE.Vector3(0,1.65,-48))<3) {
+        raycaster.setFromCamera(new THREE.Vector2(0,0),camera);
+        if(raycaster.ray.direction.z<-.75){currentTarget=clueKnown&&journalRead?'gate':'lockedGate';prompt.textContent=clueKnown&&journalRead?'E — осмотреть рунный замок':'E — проверить запертую дверь';}
+      } else if (!noteOpen && gameActive && inCrypt) {
+        raycaster.setFromCamera(new THREE.Vector2(0,0),camera);
+        const tombHits=raycaster.intersectObjects(Object.values(tombTargets));
+        if(tombHits.length){const id=Object.keys(tombTargets).find(key=>tombTargets[key]===tombHits[0].object);const centers={michel:new THREE.Vector3(-4.15,1.65,-78.3),henri:new THREE.Vector3(4.15,1.65,-78.3),father:new THREE.Vector3(0,1.65,-84.6)};if(camera.position.distanceTo(centers[id])<4.5){currentTarget=`tomb${id[0].toUpperCase()+id.slice(1)}`;prompt.textContent=id==='father'&&!ringFound?'E — исследовать гробницу отца':'E — прочитать надпись на гробнице';}}
+        if(!currentTarget&&camera.position.z<-85&&camera.position.distanceTo(new THREE.Vector3(0,1.65,-88))<3.5&&raycaster.ray.direction.z<-.75){currentTarget='cryptExit';prompt.textContent='E — проверить дверь крипты';}
+      } else if (!noteOpen && gameActive && inFinal && camera.position.distanceTo(new THREE.Vector3(0,1.65,-110))<6) {
+        raycaster.setFromCamera(new THREE.Vector2(0,0),camera);
+        const charlesPosition=new THREE.Vector3();charles.getWorldPosition(charlesPosition);const toCharles=charlesPosition.clone().sub(camera.position).normalize();const viewDirection=new THREE.Vector3();camera.getWorldDirection(viewDirection);
+        if(viewDirection.dot(toCharles)>.58){currentTarget='charles';prompt.textContent='E — заговорить с Шарлем-колдуном';}
+      }
+      if (!currentTarget) prompt.textContent='';
+      renderer.render(scene,camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
