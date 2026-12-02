@@ -33,13 +33,14 @@
     #start:hover { background: #594a2e; }
     #help { margin: 22px 0 0; color: #aaa394; font: 13px/1.8 Arial,sans-serif; }
     #error { display:none; color:#e4a397; font:13px Arial,sans-serif; margin-top:14px; }
-    #lookArea { display:none; position:fixed; z-index:2; top:0; right:0; width:65%; height:68%; touch-action:none; }
+    #lookArea { display:none; position:fixed; z-index:2; inset:0; width:100%; height:100%; touch-action:none; }
     #touchUI { display:none; position:fixed; z-index:6; inset:0; pointer-events:none; font:12px Arial,sans-serif; }
     body.mobile #touchUI { display:block; }
     #stick { position:absolute; left:24px; bottom:34px; width:132px; height:132px; border:1px solid #d5d4c566; border-radius:50%; background:#15191866; pointer-events:auto; touch-action:none; }
     #knob { position:absolute; left:41px; top:41px; width:48px; height:48px; border:1px solid #e8e5d5aa; border-radius:50%; background:#bfc3bb55; }
     #touchButtons { position:absolute; right:22px; bottom:38px; display:flex; flex-direction:column; gap:12px; pointer-events:auto; }
     #touchButtons button { min-width:90px; min-height:54px; border:1px solid #d9d4c799; border-radius:50%; color:#f0eadc; background:#171a18aa; font-weight:bold; touch-action:none; }
+    #touchHint { position:absolute; top:82px; left:50%; transform:translateX(-50%); padding:7px 11px; color:#d5d0c4bb; background:#10131288; font:11px Arial,sans-serif; white-space:nowrap; pointer-events:none; }
     #numberButtons { display:flex; gap:7px; justify-content:center; }
     #numberButtons button { min-width:46px; min-height:46px; }
     body.mobile #lookArea { display:block; }
@@ -79,6 +80,7 @@
   </div>
   <div id="lookArea" aria-label="Проведите пальцем, чтобы осмотреться"></div>
   <div id="touchUI">
+    <span id="touchHint">Свайп по экрану — осмотреться</span>
     <div id="stick"><span id="knob"></span></div>
     <div id="touchButtons"><div id="numberButtons"><button data-digit="1">1</button><button data-digit="2">2</button><button data-digit="3">3</button></div><button id="touchAction">ДЕЙСТВИЕ</button><button id="touchTorch">ФАКЕЛ</button></div>
   </div>
@@ -92,6 +94,7 @@
     scene.background = new THREE.Color(0x171b19);
     scene.fog = null;
     const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 90);
+    camera.rotation.order='YXZ';
     camera.position.set(0, 1.65, 5);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(devicePixelRatio, touchDevice?1.5:2));
@@ -406,11 +409,12 @@
     controls.addEventListener('lock', () => {gameActive=true;overlay.style.display='none';});
     controls.addEventListener('unlock', () => { if(gameFinished) overlay.style.display='grid'; else if(!noteOpen){gameActive=false;overlay.style.display='grid';} });
     const lookArea=document.querySelector('#lookArea');
-    let lookPointer=null,lastLookX=0,lastLookY=0;
-    lookArea.addEventListener('pointerdown',e=>{if(!gameActive)return;lookPointer=e.pointerId;lastLookX=e.clientX;lastLookY=e.clientY;lookArea.setPointerCapture(e.pointerId);e.preventDefault();});
-    lookArea.addEventListener('pointermove',e=>{if(lookPointer!==e.pointerId||!gameActive||noteOpen)return;const dx=e.clientX-lastLookX,dy=e.clientY-lastLookY;lastLookX=e.clientX;lastLookY=e.clientY;controls.getObject().rotation.y-=dx*.0042;camera.rotation.x=THREE.MathUtils.clamp(camera.rotation.x-dy*.0042,-Math.PI*.48,Math.PI*.48);});
-    const releaseLook=e=>{if(lookPointer===e.pointerId)lookPointer=null;};
-    lookArea.addEventListener('pointerup',releaseLook);lookArea.addEventListener('pointercancel',releaseLook);
+    let lookTouchId=null,lastLookX=0,lastLookY=0;
+    const rotateTouchView=(dx,dy)=>{const view=new THREE.Euler().setFromQuaternion(camera.quaternion,'YXZ');view.y-=dx*.005;view.x=THREE.MathUtils.clamp(view.x-dy*.005,-Math.PI/2+.18,Math.PI/2-.18);camera.quaternion.setFromEuler(view);};
+    lookArea.addEventListener('touchstart',e=>{if(!gameActive||!touchDevice||lookTouchId!==null)return;const touch=e.changedTouches[0];lookTouchId=touch.identifier;lastLookX=touch.clientX;lastLookY=touch.clientY;e.preventDefault();},{passive:false});
+    lookArea.addEventListener('touchmove',e=>{if(lookTouchId===null||!gameActive||noteOpen)return;const touch=Array.from(e.touches).find(item=>item.identifier===lookTouchId);if(!touch)return;rotateTouchView(touch.clientX-lastLookX,touch.clientY-lastLookY);lastLookX=touch.clientX;lastLookY=touch.clientY;e.preventDefault();},{passive:false});
+    const releaseTouchLook=e=>{if(Array.from(e.changedTouches).some(touch=>touch.identifier===lookTouchId))lookTouchId=null;};
+    lookArea.addEventListener('touchend',releaseTouchLook,{passive:false});lookArea.addEventListener('touchcancel',releaseTouchLook,{passive:false});
     const stick=document.querySelector('#stick'),knob=document.querySelector('#knob');
     let stickPointer=null;
     const resetStick=()=>{stickPointer=null;touchMove.x=0;touchMove.y=0;knob.style.transform='translate(0px,0px)';};

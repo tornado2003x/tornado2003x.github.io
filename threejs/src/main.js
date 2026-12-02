@@ -5,6 +5,7 @@ import { GameState } from './game-state.js';
 window.__LAST_HEIR_BOOTED__ = true;
 
 const $ = (id) => document.getElementById(id);
+const isMobile = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 const ui = {
   hud: $('hud'), title: $('title-screen'), pause: $('pause-screen'), document: $('document-screen'),
   keypad: $('keypad-screen'), ending: $('ending-screen'), chapter: $('chapter-name'),
@@ -50,6 +51,7 @@ const flickeringLights = [];
 const candles = [];
 const movingDust = [];
 const pressed = new Set();
+const touchAxes = { forward: 0, right: 0 };
 const tempForward = new THREE.Vector3();
 const tempRight = new THREE.Vector3();
 const tempMove = new THREE.Vector3();
@@ -522,7 +524,7 @@ function buildWorld() {
 function setupRenderer() {
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.35 : 1.65));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -569,7 +571,7 @@ function showDocument(title, text, onRead, date = '—') {
 
 function closeDocument() {
   ui.document.classList.add('hidden'); isModal = false;
-  if (runStarted) controls.lock();
+  if (runStarted && !isMobile) controls.lock();
 }
 
 function openKeypad() {
@@ -585,7 +587,7 @@ function openKeypad() {
 
 function closeKeypad() {
   ui.keypad.classList.add('hidden'); isModal = false;
-  if (runStarted) controls.lock();
+  if (runStarted && !isMobile) controls.lock();
 }
 
 function submitCode() {
@@ -603,7 +605,7 @@ function submitCode() {
 }
 
 function updateInteractPrompt() {
-  if (!controls?.isLocked || isModal || !runStarted) {
+  if (!hasGameFocus()) {
     ui.prompt.classList.add('hidden'); nearestInteractable = null; return;
   }
   camera.getWorldDirection(flatCamera); flatCamera.y = 0; flatCamera.normalize();
@@ -625,7 +627,11 @@ function updateInteractPrompt() {
 }
 
 function interact() {
-  if (nearestInteractable && controls?.isLocked && !isModal) nearestInteractable.action();
+  if (nearestInteractable && hasGameFocus()) nearestInteractable.action();
+}
+
+function hasGameFocus() {
+  return runStarted && !isModal && (isMobile || !!controls?.isLocked);
 }
 
 function onPointerLock() {
@@ -662,7 +668,11 @@ function beginRun(continueStory = false) {
   }
   syncStoryUI(); runStarted = true;
   ui.title.classList.add('hidden'); ui.pause.classList.add('hidden'); ui.hud.classList.remove('hidden');
-  controls.lock();
+  if (isMobile) {
+    $('game-root').classList.add('mobile-active');
+    $('touch-controls').classList.remove('hidden');
+    beginAudio();
+  } else controls.lock();
 }
 
 function handleKey(event, down) {
@@ -671,10 +681,12 @@ function handleKey(event, down) {
   }
   if (!down || event.repeat) return;
   if (event.code === 'KeyE') { event.preventDefault(); interact(); }
-  if (event.code === 'KeyF' && controls?.isLocked) {
-    torchOn = !torchOn; ui.torch.classList.toggle('off', !torchOn); playSound('switch');
-    showToast(torchOn ? 'Фонарь снова горит.' : 'Темнота наваливается на вас.', 1200);
-  }
+  if (event.code === 'KeyF' && hasGameFocus()) toggleFlashlight();
+}
+
+function toggleFlashlight() {
+  torchOn = !torchOn; ui.torch.classList.toggle('off', !torchOn); playSound('switch');
+  showToast(torchOn ? 'Фонарь снова горит.' : 'Темнота наваливается на вас.', 1200);
 }
 
 function canOccupy(x, z) {
@@ -688,9 +700,9 @@ function canOccupy(x, z) {
 }
 
 function updateMovement(dt) {
-  if (!controls?.isLocked || !runStarted || isModal) return;
-  const forwardAxis = Number(pressed.has('KeyW')) - Number(pressed.has('KeyS'));
-  const rightAxis = Number(pressed.has('KeyD')) - Number(pressed.has('KeyA'));
+  if (!hasGameFocus()) return;
+  const forwardAxis = Number(pressed.has('KeyW')) - Number(pressed.has('KeyS')) + touchAxes.forward;
+  const rightAxis = Number(pressed.has('KeyD')) - Number(pressed.has('KeyA')) + touchAxes.right;
   if (!forwardAxis && !rightAxis) { footstepTimer = 0; return; }
   controls.getDirection(tempForward); tempForward.y = 0; tempForward.normalize();
   tempRight.crossVectors(tempForward, camera.up).normalize();
@@ -717,6 +729,7 @@ function beginCharles() {
 }
 
 function updateCharles(dt) {
+  if (!runStarted || isModal) return;
   if (!game.data.vaultUnlocked || game.data.charlesDefeated) return;
   if (camera.position.z < -23.4) beginCharles();
   if (!charlesStarted || !charles.visible) return;
@@ -795,6 +808,8 @@ function defeatCharles() {
 
 function showEnding(mode) {
   runStarted = false;
+  $('game-root').classList.remove('mobile-active');
+  $('touch-controls').classList.add('hidden');
   if (controls?.isLocked) controls.unlock();
   isModal = true;
   if (mode === 'complete') {
@@ -814,7 +829,83 @@ function restartFromEnding() {
   doors.hall.open = false; doors.hall.angle = 0; doors.hall.panel.rotation.y = 0; doors.hall.collider.active = true;
   doors.vault.open = false; doors.vault.angle = 0; doors.vault.panel.rotation.y = 0; doors.vault.collider.active = true;
   const key = interactions.find((item) => item.label === 'Взять серебряный ключ'); if (key?.mesh) key.mesh.visible = true;
-  saveGame(); syncStoryUI(); runStarted = true; controls.lock();
+  saveGame(); syncStoryUI(); runStarted = true;
+  if (isMobile) { $('game-root').classList.add('mobile-active'); $('touch-controls').classList.remove('hidden'); beginAudio(); }
+  else controls.lock();
+}
+
+function rotateTouchView(dx, dy) {
+  const view = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
+  view.y -= dx * .0045;
+  view.x = THREE.MathUtils.clamp(view.x - dy * .0045, -(Math.PI / 2 - .18), Math.PI / 2 - .18);
+  camera.quaternion.setFromEuler(view);
+}
+
+function setupTouchControls() {
+  if (!isMobile) return;
+  const look = $('touch-look');
+  let lookId = null, lastX = 0, lastY = 0;
+  look.addEventListener('touchstart', (event) => {
+    if (!hasGameFocus() || lookId !== null) return;
+    const touch = event.changedTouches[0];
+    lookId = touch.identifier; lastX = touch.clientX; lastY = touch.clientY;
+    event.preventDefault();
+  }, { passive: false });
+  look.addEventListener('touchmove', (event) => {
+    if (lookId === null || !hasGameFocus()) return;
+    const touch = Array.from(event.touches).find((item) => item.identifier === lookId);
+    if (!touch) return;
+    rotateTouchView(touch.clientX - lastX, touch.clientY - lastY);
+    lastX = touch.clientX; lastY = touch.clientY;
+    event.preventDefault();
+  }, { passive: false });
+  const releaseLook = (event) => {
+    if (Array.from(event.changedTouches).some((touch) => touch.identifier === lookId)) lookId = null;
+  };
+  look.addEventListener('touchend', releaseLook, { passive: false });
+  look.addEventListener('touchcancel', releaseLook, { passive: false });
+
+  const stick = $('touch-stick'), knob = $('touch-stick-knob');
+  let stickId = null;
+  const updateStick = (touch) => {
+    const rect = stick.getBoundingClientRect();
+    const max = rect.width * .31;
+    const dx = touch.clientX - (rect.left + rect.width / 2);
+    const dy = touch.clientY - (rect.top + rect.height / 2);
+    const length = Math.hypot(dx, dy) || 1, scale = Math.min(1, max / length);
+    const x = dx * scale, y = dy * scale;
+    touchAxes.right = x / max; touchAxes.forward = -y / max;
+    knob.style.transform = `translate(${x}px,${y}px)`;
+  };
+  const resetStick = () => { stickId = null; touchAxes.right = 0; touchAxes.forward = 0; knob.style.transform = ''; };
+  stick.addEventListener('touchstart', (event) => {
+    if (!hasGameFocus() || stickId !== null) return;
+    const touch = event.changedTouches[0]; stickId = touch.identifier; updateStick(touch); event.preventDefault();
+  }, { passive: false });
+  stick.addEventListener('touchmove', (event) => {
+    const touch = Array.from(event.touches).find((item) => item.identifier === stickId);
+    if (touch) { updateStick(touch); event.preventDefault(); }
+  }, { passive: false });
+  const releaseStick = (event) => {
+    if (Array.from(event.changedTouches).some((touch) => touch.identifier === stickId)) resetStick();
+  };
+  stick.addEventListener('touchend', releaseStick, { passive: false });
+  stick.addEventListener('touchcancel', releaseStick, { passive: false });
+
+  $('touch-interact').addEventListener('pointerdown', (event) => { event.preventDefault(); interact(); });
+  $('touch-flashlight').addEventListener('pointerdown', (event) => { event.preventDefault(); if (hasGameFocus()) toggleFlashlight(); });
+  const sprint = $('touch-sprint');
+  const stopSprint = () => { pressed.delete('ShiftLeft'); sprint.classList.remove('pressed'); };
+  sprint.addEventListener('pointerdown', (event) => { event.preventDefault(); if (!hasGameFocus()) return; pressed.add('ShiftLeft'); sprint.classList.add('pressed'); sprint.setPointerCapture(event.pointerId); });
+  sprint.addEventListener('pointerup', stopSprint); sprint.addEventListener('pointercancel', stopSprint); sprint.addEventListener('lostpointercapture', stopSprint);
+}
+
+function pauseOrResume() {
+  if (isMobile) {
+    if (ui.pause.classList.contains('hidden')) {
+      isModal = true; pressed.clear(); touchAxes.forward = 0; touchAxes.right = 0; ui.pause.classList.remove('hidden');
+    } else { isModal = false; ui.pause.classList.add('hidden'); }
+  } else if (controls?.isLocked) controls.unlock();
 }
 
 function updateWorld(dt) {
@@ -906,13 +997,14 @@ function refreshContinueButton() {
 }
 
 if (setupRenderer()) {
+  setupTouchControls();
   buildWorld();
   frame();
   refreshContinueButton();
   $('start-button').addEventListener('click', () => beginRun(false));
   $('continue-button').addEventListener('click', () => beginRun(true));
-  $('resume-button').addEventListener('click', () => controls.lock());
-  $('pause-button').addEventListener('click', () => { if (controls.isLocked) controls.unlock(); });
+  $('resume-button').addEventListener('click', () => { if (isMobile) pauseOrResume(); else controls.lock(); });
+  $('pause-button').addEventListener('click', pauseOrResume);
   $('restart-button').addEventListener('click', () => beginRun(false));
   $('close-document').addEventListener('click', closeDocument);
   $('cancel-code').addEventListener('click', closeKeypad);
@@ -924,7 +1016,7 @@ if (setupRenderer()) {
   window.addEventListener('blur', () => pressed.clear());
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65)); renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.35 : 1.65)); renderer.setSize(window.innerWidth, window.innerHeight);
   });
   window.addEventListener('error', (event) => console.error('Game error:', event.error || event.message));
 } else {
