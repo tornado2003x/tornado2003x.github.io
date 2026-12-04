@@ -1,0 +1,179 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Городская улица</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#687567;color:#fff4d8;font:15px Georgia,serif;overflow:hidden}canvas{display:block;width:100vw;height:100dvh}header,footer,#dot{position:fixed;pointer-events:none;text-shadow:0 2px 6px #283023}header{left:5vw;top:6vh}small{font:11px Arial,sans-serif;letter-spacing:.23em;text-transform:uppercase}h1{font-size:clamp(34px,5vw,76px);font-weight:normal;margin:.1em 0}footer{bottom:5vh;left:5vw}button{pointer-events:auto;font:inherit;color:#fff5da;background:#253727e8;border:1px solid #d6bd8b;padding:12px 25px;cursor:pointer;margin-bottom:12px}#dot{left:50%;top:50%;width:4px;height:4px;border-radius:50%;background:#fff8de}body.play header{opacity:0}body.play button{display:none}header{transition:opacity .4s}
+#ammo{display:none;position:fixed;right:4vw;bottom:5vh;font:600 19px Arial,sans-serif;text-shadow:0 2px 6px #222}body.play #ammo{display:block}#entrance-hint{position:fixed;left:50%;top:58%;transform:translateX(-50%);padding:10px 16px;background:#1f2723e8;border:1px solid #b6a987;color:#fff4d8;font:15px Arial,sans-serif;pointer-events:none;white-space:nowrap}#entrance-hint:empty{display:none}#view,#touch-controls{touch-action:none}
+#touch-controls{display:none}
+body.touch-input.play #touch-controls{display:block}
+body.touch-input.play #ammo{top:max(12px,env(safe-area-inset-top));bottom:auto}
+body.touch-input.play #entrance-hint{top:63%;font-size:13px}
+#touch-controls{position:fixed;inset:0;pointer-events:none;font:14px Arial,sans-serif}
+body.play #touch-controls button{display:block}
+#touch-controls button,#touch-stick{pointer-events:auto;user-select:none;touch-action:none}
+#touch-stick{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));width:110px;height:110px;border:1px solid #d6bd8b88;border-radius:50%;background:#16201a75;display:grid;place-items:center}
+#touch-stick span{width:43px;height:43px;border:1px solid #d6bd8ba0;border-radius:50%;background:#6973649c;pointer-events:none}
+.touch-actions{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(2,minmax(52px,auto));gap:7px}
+#touch-controls button{margin:0;padding:0 10px;min-height:44px;background:#253727b8;border-color:#d6bd8b9b;border-radius:7px}
+#touch-controls [data-action=fire]{grid-column:span 2;min-height:52px}
+#touch-controls [data-key=Escape]{position:absolute;top:max(8px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left))}
+#radio-caption{position:fixed;left:50%;bottom:18%;transform:translateX(-50%);width:min(580px,88vw);padding:10px 14px;text-align:center;background:#20251ee8;color:#fff4d8;pointer-events:none}body.touch-input #radio-caption{bottom:33%}#health{display:none;position:fixed;left:5vw;bottom:10vh;color:#f5e6c6;font:600 16px Arial,sans-serif;text-shadow:0 2px 6px #222;pointer-events:none}body.play #health:not(:empty){display:block}body.touch-input #health{top:max(58px,env(safe-area-inset-top));bottom:auto;left:auto;right:4vw}#damage-overlay{position:fixed;inset:0;box-shadow:inset 0 0 16vmin 3vmin #952f2ea0;pointer-events:none}#combat-hud{display:none;position:fixed;right:4vw;bottom:5vh;justify-items:end;gap:6px;pointer-events:none}
+body.play #combat-hud{display:grid}
+body.play #combat-hud #ammo{position:static;text-align:right}
+body.touch-input.play #combat-hud{top:max(12px,env(safe-area-inset-top));bottom:auto}
+body.play #combat-hud #health{display:block;position:static;width:144px;height:4px;appearance:none;border:0;background:#252723}
+#health::-webkit-progress-bar{background:#252723}
+#health::-webkit-progress-value{background:#ca6d5f}
+#health::-moz-progress-bar{background:#ca6d5f}
+#mouse-settings{display:none;margin:0 0 12px;padding:10px 12px;max-width:278px;color:#fff4d8;background:#202923ec;border:1px solid #8e856a;font:14px Arial,sans-serif;pointer-events:auto}
+body.paused #mouse-settings{display:block}
+#mouse-settings div{display:flex;align-items:center;gap:10px;margin-top:8px}
+#mouse-sensitivity{width:160px;accent-color:#d6bd8b}
+#sensitivity-value{min-width:4ch;text-align:right;font-variant-numeric:tabular-nums}
+#view-status{position:fixed;right:4vw;top:10vh;max-width:250px;padding:8px 11px;background:#283027ed;color:#fff4d8;font:13px Arial,sans-serif;pointer-events:none}
+#view-status:empty{display:none}
+body.play.game-fullscreen #view{cursor:none}#dot{transform:translate(-50%,-50%)}#current-objective{
+  display:none;
+  position:fixed;
+  top:max(31px,calc(env(safe-area-inset-top) + 13px));
+  left:max(5vw,calc(env(safe-area-inset-left) + 12px));
+  max-width:min(300px,74vw);
+  color:#fff9ec;
+  font:500 clamp(15px,2.1vw,19px)/1.34 "Segoe UI",Arial,sans-serif;
+  text-shadow:0 1px 2px #0b0d09,0 2px 6px #0b0d09,0 2px 14px #0b0d09;
+  pointer-events:none;
+}
+#current-objective .objective-label{
+  display:block;
+  color:#e4bf70;
+  margin-bottom:5px;
+  font-size:clamp(10px,1.35vw,12px);
+  font-weight:700;
+  letter-spacing:.12em;
+  text-transform:uppercase;
+}
+#current-objective .objective-label::before{
+  content:"";
+  display:inline-block;
+  width:6px;height:6px;
+  margin:0 9px 1px 2px;
+  border:1px solid currentColor;
+  transform:rotate(45deg);
+  box-shadow:0 0 5px #e4bf7055;
+}
+#current-objective .objective-title{display:block;font-weight:500}
+body.play #current-objective{display:block}
+body.touch-input.play #current-objective{
+  top:max(63px,calc(env(safe-area-inset-top) + 56px));
+  left:max(16px,calc(env(safe-area-inset-left) + 8px));
+}
+#inventory{
+  width:min(716px,calc(100vw - 28px));max-width:none;max-height:calc(100dvh - 28px);
+  padding:0;overflow:auto;overscroll-behavior:contain;color:#ece3ce;
+  font:14px/1.36 Arial,sans-serif;cursor:auto;
+  background:linear-gradient(145deg,#29332c 0%,#1d241e 53%,#161d18 100%);
+  border:1px solid #6c6d55;box-shadow:0 24px 80px #080c09cc;
+}
+#inventory::backdrop{background:#0b100dcc;backdrop-filter:blur(4px)}
+#inventory .inventory-heading{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:18px 22px 15px;border-bottom:1px solid #62664e;
+  background:linear-gradient(90deg,#364032,#262e26);
+}
+#inventory h2,#inventory h3,#inventory p{margin:0}
+#inventory h2{font-size:clamp(22px,5vw,29px);font-weight:600;letter-spacing:.03em}
+#inventory h3{
+  font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+  color:#d5c7a6;font-weight:700;margin-bottom:10px;
+}
+#inventory button{display:inline-flex;align-items:center;justify-content:center;min-height:42px;
+  margin:0;padding:7px 12px;color:#faecd0;background:#30392e;border:1px solid #7d765d}
+#inventory button:hover:not(:disabled){background:#46503e;border-color:#ccae75}
+#inventory button:focus-visible{outline:2px solid #dfa965;outline-offset:3px}
+#inventory button:disabled{opacity:.57;cursor:default}
+.inventory-content{display:grid;grid-template-columns:172px minmax(0,1fr);gap:22px;padding:19px 22px 21px}
+.inventory-equipment{display:grid;gap:7px}
+.inventory-slot,#inventory .inventory-slot{
+  display:flex;justify-content:space-between;align-items:center;min-height:60px;
+  padding:9px 11px;background:#1a231d;border:1px solid #59604b;
+}
+.inventory-slot span{color:#c3bca7}
+.inventory-slot strong{font-size:13px;font-weight:600;color:#f1ddaf}
+#inventory .inventory-slot:disabled{opacity:1}
+#inventory .inventory-slot:disabled strong{color:#938e7c;font-weight:400}
+.inventory-grid{
+  display:grid;position:relative;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;
+  padding:3px;border:1px solid #63634e;background:#3d4435;
+}
+.inventory-cell{min-width:0;aspect-ratio:1;background:linear-gradient(135deg,#253027,#1d251e);border:1px solid #303a2e}
+#inventory-item{
+  position:absolute;top:3px;left:3px;width:calc((100% - 6px) / 3 - 1px);
+  height:calc((100% - 6px) / 4 - 1px);min-height:0;
+  background:linear-gradient(135deg,#626147,#3c4436);border-color:#b19661;
+  font-weight:700;letter-spacing:.08em;
+}
+#inventory #inventory-item[hidden]{display:none}
+.inventory-detail{
+  display:flex;justify-content:space-between;align-items:center;gap:10px;
+  margin-top:11px;padding:10px;border:1px solid #59604b;background:#222b23;
+}
+.inventory-detail p{color:#c0b79d;font-size:12px}
+#inventory-transfer{white-space:nowrap}
+#touch-controls [data-key=KeyI]{position:absolute;top:max(8px,env(safe-area-inset-top));left:max(81px,calc(env(safe-area-inset-left) + 70px))}
+body.inventory-open footer{visibility:hidden}
+body.inventory-open #dot{visibility:hidden}
+@media (max-width:520px){
+  #inventory .inventory-heading,.inventory-content{padding-left:12px;padding-right:12px}
+  .inventory-content{grid-template-columns:1fr;gap:15px}
+  .inventory-equipment{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .inventory-slot,#inventory .inventory-slot{align-items:flex-start;flex-direction:column;justify-content:center;padding:6px;min-height:45px}
+  #inventory .inventory-detail button{white-space:normal}
+}
+</style><canvas id="view"></canvas><header><h1>Квартира</h1></header><aside id="current-objective" aria-label="Текущее задание"><span class="objective-label">Эвакуация</span><strong class="objective-title">Добраться до убежища</strong></aside><div id="dot"></div><footer><div id="mouse-settings">
+  <label for="mouse-sensitivity">Чувствительность мыши</label>
+  <div><input id="mouse-sensitivity" type="range" min="25" max="250" step="5" value="100"><output id="sensitivity-value" for="mouse-sensitivity">100%</output></div>
+</div><button id="start" type="button" disabled>Начать игру</button> <button id="fullscreen" type="button">На весь экран</button><div id="startup-status" role="status">Загружаем квартиру…</div></footer><output id="view-status" role="status"></output><output id="entrance-hint" aria-live="polite"></output><div id="radio-caption" hidden>Радио: в городе сообщают о нападениях. Избегайте скоплений людей. Ближайшее убежище ещё принимает жителей.</div><div id="damage-overlay" hidden></div><div id="combat-hud"><output id="ammo" aria-live="polite"></output><progress id="health" max="100" value="100" aria-label="Здоровье"></progress></div><div id="touch-controls" aria-label="Сенсорное управление">
+  <div id="touch-stick" aria-label="Ходьба"><span></span></div>
+  <div class="touch-actions">
+    <button type="button" data-action="fire">Выстрел</button>
+    <button type="button" data-key="KeyR">Перезарядка</button>
+    <button type="button" data-key="KeyE">Действие</button>
+  </div>
+  <button type="button" data-key="Escape">Пауза</button>
+  <button type="button" data-key="KeyI">Инвентарь</button>
+</div>
+<dialog id="inventory" aria-labelledby="inventory-title">
+  <div class="inventory-heading">
+    <h2 id="inventory-title">Инвентарь</h2>
+    <button id="inventory-close" type="button" autofocus>Закрыть</button>
+  </div>
+  <div class="inventory-content">
+    <section aria-labelledby="equipment-title">
+      <h3 id="equipment-title">Снаряжение</h3>
+      <div class="inventory-equipment">
+        <button id="weapon-slot" class="inventory-slot" type="button">
+          <span>Оружие</span><strong id="weapon-slot-value">ПМ</strong>
+        </button>
+        <div class="inventory-slot"><span>Шлем</span><strong>Пусто</strong></div>
+        <div class="inventory-slot"><span>Броня</span><strong>Пусто</strong></div>
+      </div>
+    </section>
+    <section aria-labelledby="backpack-title">
+      <h3 id="backpack-title">Рюкзак</h3>
+      <div id="inventory-grid" class="inventory-grid">
+        <button id="inventory-item" type="button" hidden>ПМ</button>
+      </div>
+      <div class="inventory-detail">
+        <div><strong>Пистолет Макарова</strong><p id="inventory-location" aria-live="polite">В руках</p></div>
+        <button id="inventory-transfer" type="button">Убрать в рюкзак</button>
+      </div>
+    </section>
+  </div>
+</dialog>
+<script>
+window.addEventListener('error', event => {
+  const button = document.getElementById('start');
+  if (!button.disabled || document.getElementById('startup-status').textContent.startsWith('Ошибка запуска:')) return;
+  document.getElementById('startup-status').textContent =
+    'Ошибка запуска: ' + (event.message || 'не удалось загрузить ' + (event.target.src || 'файл игры'));
+}, true);
+</script>
+<script src="three.min.js"></script><script src="makarov-asset.js"></script><script src="grocery-labels.js"></script><script src="grocery.js"></script><script src="makarov-shot.js"></script><script src="apartment-asset.js"></script><script src="wreck-paint.js"></script><script src="lada-asset.js"></script><script src="wreck.js"></script><script src="apartment-textures.js"></script><script src="wardrobe-asset.js"></script><script src="zombie-asset.js"></script><script src="apartment-door-texture.js"></script><script src="game.js"></script></html>
